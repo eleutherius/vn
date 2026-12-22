@@ -33,8 +33,8 @@ export default function pwa() {
         const hash = createHash('sha256').update(template);
         for (const file of files) hash.update(file).update(await readFile(path.join(root, file)));
         const version = hash.digest('hex').slice(0, 12);
-        // index.html — це сама сторінка гайду, кешуємо її під адресою /vn/
-        const precache = files.map((f) => (f === 'index.html' ? './' : f));
+        // Сторінки кешуємо під їхніми адресами: index.html → /vn/, vizy/index.html → /vn/vizy/
+        const precache = files.map((f) => (f === 'index.html' ? './' : f.replace(/(^|\/)index\.html$/, '$1')));
         await writeFile(
           path.join(root, 'sw.js'),
           `const VERSION = '${version}';\nconst PRECACHE = ${JSON.stringify(precache, null, 2)};\n\n${template}`,

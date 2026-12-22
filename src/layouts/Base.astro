@@ -1,0 +1,256 @@
+---
+/**
+ * Спільна оболонка всіх сторінок гайду: <head>, тулбар із пошуком і чипами розділів,
+ * ліва колонка з розділами (десктоп), місце для результатів пошуку, футер.
+ * Шапку сторінка передає в slot="hero", вміст — у звичайний slot.
+ */
+import '@fontsource-variable/unbounded';
+import '@fontsource-variable/onest';
+import '../styles/global.css';
+import { getFaq } from '../lib/faq';
+import { BASE, anchorHref, chapterUrl, ownerMap } from '../lib/links';
+import { ANSWER_FORMS, SECTION_FORMS, formatDate, plural } from '../lib/plural';
+import { site } from '../site.config';
+
+interface Props {
+  title: string;
+  description: string;
+  /** Шлях сторінки відносно /vn/: '' — головна, 'vizy/' — розділ */
+  path: string;
+  /** id розділу, якщо це сторінка розділу */
+  current?: string;
+  /** Обʼєкт schema.org для <script type="application/ld+json"> */
+  jsonLd?: object;
+  skipLabel?: string;
+}
+
+const { title, description, path, current, jsonLd, skipLabel = 'До питань' } = Astro.props;
+const home = !current;
+
+const categories = await getFaq();
+const owner = ownerMap(categories);
+const total = categories.reduce((sum, c) => sum + c.questions.length, 0);
+const lastUpdated = categories
+  .map((c) => c.updated)
+  .filter((d): d is Date => Boolean(d))
+  .sort((a, b) => b.getTime() - a.getTime())[0];
+
+const canonical = new URL(`${BASE}${path}`, Astro.site).href;
+const ld = jsonLd && JSON.stringify(jsonLd).replace(/</g, '\\u003c');
+const authorHref = site.author && anchorHref(site.author.id, owner, current);
+const num = (i: number) => String(i + 1).padStart(2, '0');
+const navHref = (id: string) => (id === current ? `#${id}` : chapterUrl(id));
+const currentChapter = categories.find((c) => c.id === current);
+const currentIndex = currentChapter ? categories.indexOf(currentChapter) : -1;
+---
+
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <slot name="head-first" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="sitemap" href={`${BASE}sitemap-index.xml`} />
+    {
+      home && (
+        <>
+          <!-- Google Search Console: підтвердження власника ресурсу https://eleutherius.github.io/vn/ -->
+          <meta name="google-site-verification" content="haMiPB4LrusxUvmT-MaX_-zUOPcMAFHwR_adgTOF3SY" />
+        </>
+      )
+    }
+    <meta name="theme-color" content="#a11f19" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#6e1712" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content={home ? 'website' : 'article'} />
+    <meta property="og:site_name" content={site.title} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:locale" content="uk_UA" />
+    <meta property="og:url" content={canonical} />
+    <link rel="icon" href={`${BASE}favicon.svg`} type="image/svg+xml" />
+    <link rel="manifest" href={`${BASE}manifest.webmanifest`} />
+    <link rel="apple-touch-icon" href={`${BASE}apple-touch-icon.png`} />
+    <meta name="apple-mobile-web-app-title" content={site.heading} />
+    {ld && <script type="application/ld+json" is:inline set:html={ld} />}
+    <script
+      is:inline
+      data-goatcounter="https://eleutherius.goatcounter.com/count"
+      async
+      src="//gc.zgo.at/count.js"
+    ></script>
+  </head>
+  <body data-page={current ?? 'home'}>
+    <a class="skip-link" href="#faq">{skipLabel}</a>
+
+    <slot name="hero" />
+
+    <div class="toolbar" id="toolbar">
+      <div class="container toolbar-inner">
+        <form class="search" role="search" id="search-form" action={BASE}>
+          <label class="sr-only" for="q">Пошук по всіх розділах</label>
+          <svg class="search-icon" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="2"></circle>
+            <path d="M13.5 13.5L17 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+          </svg>
+          <input
+            id="q"
+            name="q"
+            type="search"
+            placeholder={site.searchPlaceholder}
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+            enterkeyhint="search"
+          />
+          <kbd class="search-kbd" aria-hidden="true">/</kbd>
+          <button type="button" class="search-clear" id="search-clear" aria-label="Очистити пошук" hidden>
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+              <path d="M5 5l8 8M13 5l-8 8" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+            </svg>
+          </button>
+          <button type="button" class="search-open" id="search-open" aria-label="Пошук по всіх розділах"></button>
+        </form>
+
+        <nav class="chips" aria-label="Розділи">
+          {
+            categories.map((c, i) => (
+              <a
+                class="chip"
+                href={navHref(c.id)}
+                data-nav={c.id}
+                data-title={c.title}
+                aria-current={c.id === current ? 'page' : undefined}
+              >
+                <span class="chip-num" aria-hidden="true">
+                  {num(i)}
+                </span>
+                {c.title}
+                <span class="chip-count" data-count={c.questions.length}>
+                  {c.questions.length}
+                </span>
+              </a>
+            ))
+          }
+          {
+            site.author && (
+              <a class="chip" href={authorHref} data-nav={site.author.id} data-nav-static data-title="Про автора">
+                Про автора
+              </a>
+            )
+          }
+        </nav>
+      </div>
+    </div>
+
+    <div class="container layout">
+      <nav class="sidenav" aria-label="Розділи">
+        {
+          home ? (
+            <p class="sidenav-label">Розділи</p>
+          ) : (
+            <a class="sidenav-label is-link" href={BASE}>
+              Усі розділи
+            </a>
+          )
+        }
+        <ul>
+          {
+            categories.map((c, i) => (
+              <li data-side={c.id} class:list={{ 'is-open': c.id === current }}>
+                <a
+                  href={navHref(c.id)}
+                  data-nav={c.id}
+                  data-title={c.title}
+                  aria-current={c.id === current ? 'page' : undefined}
+                >
+                  <span class="sidenav-num" aria-hidden="true">
+                    {num(i)}
+                  </span>
+                  <span class="sidenav-title">{c.title}</span>
+                  <span class="chip-count" data-count={c.questions.length}>
+                    {c.questions.length}
+                  </span>
+                </a>
+                {c.id === current && (
+                  <ol class="sidenav-sub">
+                    {c.questions.map((q, j) => (
+                      <li>
+                        <a href={`#${q.id}`} data-qnav={q.id}>
+                          <span class="sidenav-sub-num">
+                            {currentIndex + 1}.{j + 1}
+                          </span>
+                          <span set:html={q.titleHtml} />
+                        </a>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </li>
+            ))
+          }
+        </ul>
+        {
+          site.author && (
+            <a class="sidenav-author" href={authorHref} data-nav={site.author.id} data-nav-static data-title="Про автора">
+              Про автора
+            </a>
+          )
+        }
+      </nav>
+
+      <main id="faq">
+        <p class="search-status" id="search-status" aria-live="polite" hidden></p>
+        <div class="results" id="results" hidden></div>
+
+        <div class="empty" id="empty" hidden>
+          <h2>Нічого не знайшли</h2>
+          <p>Спробуйте інше слово або одну з підказок:</p>
+          <div class="suggestions">
+            {site.suggestions.map((s) => <button type="button" class="chip" data-suggest={s}>{s}</button>)}
+          </div>
+          {
+            site.author && (
+              <p class="empty-ask">
+                Або <a href={authorHref}>напишіть мені</a> — підкажу.
+              </p>
+            )
+          }
+        </div>
+
+        <div class="page-content" id="page-content">
+          <slot />
+        </div>
+      </main>
+    </div>
+
+    <footer class="site-footer">
+      <div class="container">
+        <p class="disclaimer">{site.disclaimer}</p>
+        <p class="footer-meta">
+          {!home && <><a href={BASE}>Усі розділи</a> · </>}
+          {plural(total, ANSWER_FORMS)} · {plural(categories.length, SECTION_FORMS)}
+          {lastUpdated && <> · оновлено {formatDate(lastUpdated)}</>}
+          {site.author && <> · <a href={authorHref}>Автор</a></>}
+          {site.repoUrl && <> · <a href={site.repoUrl} target="_blank" rel="noopener noreferrer">GitHub</a></>}
+        </p>
+      </div>
+    </footer>
+
+    <button type="button" class="to-top" id="to-top" aria-label="Нагору" hidden>
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path d="M10 16V4M5 9l5-5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+      </svg>
+    </button>
+
+    <script>
+      // Аналітика першою: вона слухає події пошуку, які faq.ts шле вже на старті (?q=…)
+      import '../scripts/analytics.ts';
+      import '../scripts/faq.ts';
+      import '../scripts/converter.ts';
+      import '../scripts/pwa.ts';
+    </script>
+  </body>
+</html>

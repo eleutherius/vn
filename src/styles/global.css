@@ -277,6 +277,50 @@ button {
   text-underline-offset: 3px;
 }
 
+/* Шапка сторінки розділу: назва гайду (на головну) і рядок eSIM */
+.hero--compact {
+  padding: 14px 0 40px;
+}
+.hero--compact .hero-top {
+  min-height: 44px;
+}
+.hero-home {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  color: var(--hero-ink);
+  text-decoration: none;
+}
+.hero-home-name {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.hero-home-sub {
+  display: none;
+  font-weight: 600;
+  opacity: 0.85;
+}
+.hero-all {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--hero-ink);
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+.hero-home:hover .hero-home-name,
+.hero-all:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.hero--compact .promo-line {
+  margin-top: 2px;
+}
+
 .hero-karst {
   position: absolute;
   inset: auto 0 -1px;
@@ -493,20 +537,20 @@ button {
 body.is-searching .chips .chip-count {
   display: inline;
 }
-.chip[aria-current='true'] {
+.chip[aria-current='page'] {
   border-color: var(--ink);
   background: var(--ink);
   color: var(--bg);
 }
-.chip[aria-current='true'] .chip-num {
+.chip[aria-current='page'] .chip-num {
   color: var(--gold);
 }
 @media (prefers-color-scheme: dark) {
-  .chip[aria-current='true'] .chip-num {
+  .chip[aria-current='page'] .chip-num {
     color: #b3261e;
   }
 }
-.chip[aria-current='true'] .chip-count {
+.chip[aria-current='page'] .chip-count {
   color: inherit;
   opacity: 0.7;
 }
@@ -570,6 +614,179 @@ main {
 .search-status strong {
   color: var(--ink);
   font-weight: 650;
+}
+
+/* ---------- Головна: зміст гайду ---------- */
+.hub {
+  padding-top: 28px;
+}
+.hub-label {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.hub-list {
+  display: grid;
+  gap: 40px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.hub-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.hub-num {
+  flex: none;
+  min-width: 2.1ch;
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  color: var(--red);
+}
+.hub-text {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.hub-title {
+  font-family: var(--font-display);
+  font-size: 1.3125rem;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.hub-head:hover .hub-title {
+  color: var(--red);
+}
+.hub-desc {
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.hub-meta {
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-weight: 550;
+}
+.hub-toc {
+  margin-top: 12px;
+}
+.hub-more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 2px;
+  color: var(--jade);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.hub-more:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---------- Результати пошуку (з усіх розділів) ---------- */
+body.is-searching .page-content {
+  display: none;
+}
+.results-group {
+  margin-top: 28px;
+  scroll-margin-top: calc(var(--toolbar-h) + 8px);
+}
+.results-cat {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.results-cat a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  min-height: 44px;
+  padding-top: 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.results-cat a:hover {
+  color: var(--red);
+}
+.results-num {
+  color: var(--red);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.results-list {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.result {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+.result-num {
+  flex: none;
+  min-width: 30px;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.result-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.result-q {
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+.result:hover .result-q {
+  color: var(--red);
+}
+.result-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .result,
+  .hub-head,
+  .hub-more {
+    transition: transform 100ms ease-out;
+  }
+  .result:active,
+  .hub-head:active,
+  .hub-more:active {
+    transform: var(--press);
+  }
 }
 
 /* ---------- Розділ = глава ---------- */
@@ -1503,14 +1720,8 @@ main {
 }
 
 /* ---------- Пошуковий режим ---------- */
-body.is-searching .cat-intro,
-body.is-searching .cat-toc,
-body.is-searching .cat-foot,
 body.is-searching .sidenav-sub {
   display: none;
-}
-body.is-searching .qa {
-  margin-top: 28px;
 }
 
 /* ---------- Планшет / десктоп ---------- */
@@ -1545,6 +1756,38 @@ body.is-searching .qa {
   }
   .tagline {
     font-size: 1.1875rem;
+  }
+  .hero--compact {
+    padding: 22px 0 52px;
+  }
+  .hero-home-sub {
+    display: inline;
+  }
+  .hero-home-sub::before {
+    content: '·';
+    margin-right: 10px;
+    opacity: 0.6;
+  }
+  .hub {
+    padding-top: 40px;
+  }
+  .hub-list {
+    gap: 52px;
+  }
+  .hub-head {
+    gap: 18px;
+  }
+  .hub-num {
+    font-size: 2.75rem;
+  }
+  .hub-title {
+    font-size: 1.625rem;
+  }
+  .hub-desc {
+    font-size: 1rem;
+  }
+  .result-q {
+    font-size: 1.125rem;
   }
   .promo-line {
     font-size: 0.9375rem;
@@ -1674,13 +1917,23 @@ body.is-searching .qa {
     padding: 12px 4px 12px 0;
     scrollbar-width: thin;
   }
-  .sidenav-label {
-    margin: 0 0 8px 12px;
+  .sidenav .sidenav-label {
+    display: block;
+    margin: 0 0 8px;
+    padding: 4px 12px;
     color: var(--ink-3);
     font-size: 0.75rem;
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
+    text-decoration: none;
+  }
+  .sidenav .sidenav-label.is-link::before {
+    content: '← ';
+  }
+  .sidenav .sidenav-label.is-link:hover {
+    background: transparent;
+    color: var(--ink);
   }
   .sidenav ul,
   .sidenav ol {
@@ -1721,14 +1974,14 @@ body.is-searching .qa {
   .sidenav-title {
     flex: 1;
   }
-  .sidenav a[aria-current='true'] {
+  .sidenav a[aria-current='page'] {
     background: var(--surface);
     color: var(--ink);
     box-shadow:
       0 0 0 1px var(--line),
       var(--shadow-sm);
   }
-  .sidenav a[aria-current='true'] .sidenav-num {
+  .sidenav a[aria-current='page'] .sidenav-num {
     color: var(--red);
   }
 
@@ -1740,7 +1993,7 @@ body.is-searching .qa {
     display: none !important;
     margin: 4px 0 8px !important;
   }
-  .sidenav li.is-open > .sidenav-sub {
+  body:not(.is-searching) .sidenav li.is-open > .sidenav-sub {
     display: grid !important;
   }
   .sidenav-sub a {

@@ -5,10 +5,11 @@
  *   read-<розділ>        прочитали хоча б одну відповідь розділу (а не просто бачили його зміст)
  *   search-<запит>       пошуковий запит (після паузи в наборі або Enter)
  *   search-miss-<запит>  запит, на який нічого не знайшлося
- *   link-<якір>          сторінку відкрили одразу з #якорем (referrer — звідки прийшли)
+ *   link-<якір>          прийшли ззовні одразу на #якір (referrer — звідки прийшли)
  *   share-<питання>      натиснули «Поділитися»
- *   nav-<розділ>         клік по чипу або розділу в лівій колонці
- *   toc-<питання>        клік по питанню в змісті розділу чи в лівій колонці
+ *   nav-<розділ>         клік по чипу, розділу в лівій колонці чи картці розділу на головній
+ *   toc-<питання>        клік по питанню в змісті (на головній, у розділі чи в лівій колонці)
+ *   result-<питання>     відкрили відповідь із результатів пошуку
  *   converter            скористалися калькулятором валют
  *   converter-rate-<id>  вибрали курс у калькуляторі: market або id готового з site.config.ts
  *   converter-custom     вписали свій курс
@@ -16,6 +17,8 @@
  *   pwa-install-click    натиснули «Встановити гайд»
  *   pwa-installed        гайд встановили
  *
+ * Перегляди сторінок рахує сам GoatCounter: кожен розділ — окрема сторінка (/vn/vizy/ …),
+ * адресу він бере з <link rel="canonical">, тож ?q= і ?hl= не дроблять статистику.
  * Кожна подія надсилається не більше одного разу за відкриття сторінки.
  * Якщо GoatCounter заблокований (adblock) — усе тихо нічого не робить.
  */
@@ -164,26 +167,33 @@ document.addEventListener('faq:pwa', (e) => {
 
 /* ---------- Відкрили за посиланням з #якорем ---------- */
 
+// Переходи між сторінками самого гайду (зміст на головній, результати пошуку, «Далі») — не рахуємо:
+// їх видно в кліках нижче, а тут лише ті, хто прийшов ззовні з посиланням на конкретне питання
+const BASE = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const internal = document.referrer.startsWith(`${location.origin}${BASE}`);
 const initialId = decodeURIComponent(location.hash.slice(1));
-const initialTarget = initialId ? document.getElementById(initialId) : null;
+const initialTarget = initialId && !internal ? document.getElementById(initialId) : null;
 if (initialTarget?.matches('[data-qa], section[data-cat], section.author')) {
-  const title = textOf(initialTarget.querySelector('.qa-q, h2'));
+  const title = textOf(initialTarget.querySelector('.qa-q, h1, h2'));
   track(`link-${initialId}`, `Відкрили за посиланням: ${title}`, document.referrer || undefined);
 }
 
 /* ---------- Кліки: поділитися, навігація, зміст ---------- */
 
 document.addEventListener('click', (e) => {
-  const el = (e.target as HTMLElement).closest<HTMLElement>('[data-share], [data-nav], [data-qnav], .cat-toc a');
+  const el = (e.target as HTMLElement).closest<HTMLElement>('[data-share], [data-nav], [data-result], [data-toc], [data-qnav], .cat-toc a');
   if (!el) return;
   if (el.dataset.share) {
     track(`share-${el.dataset.share}`, `Поділилися: ${el.dataset.title ?? ''}`);
   } else if (el.dataset.nav) {
-    const id = el.dataset.nav;
-    track(`nav-${id}`, `Перейшли до розділу: ${textOf(document.getElementById(id)?.querySelector('h2'))}`);
+    track(`nav-${el.dataset.nav}`, `Перейшли до розділу: ${el.dataset.title ?? textOf(el)}`);
+  } else if (el.dataset.result) {
+    track(`result-${el.dataset.result}`, `Відкрили з пошуку: ${el.dataset.title ?? ''}`);
   } else {
-    const id = el.dataset.qnav ?? decodeURIComponent(el.getAttribute('href')?.slice(1) ?? '');
-    if (id) track(`toc-${id}`, `Відкрили зі змісту: ${textOf(document.getElementById(id)?.querySelector('.qa-q'))}`);
+    // Зміст на головній (data-toc), ліва колонка (data-qnav) або зміст розділу (#якір)
+    const id = el.dataset.toc ?? el.dataset.qnav ?? decodeURIComponent(el.getAttribute('href')?.slice(1) ?? '');
+    const title = el.dataset.title ?? textOf(document.getElementById(id)?.querySelector('.qa-q'));
+    if (id) track(`toc-${id}`, `Відкрили зі змісту: ${title}`);
   }
 });
 

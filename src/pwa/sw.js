@@ -3,8 +3,9 @@
  * Це шаблон: під час білду src/pwa/integration.mjs дописує зверху VERSION і PRECACHE
  * (усі файли з dist) і кладе результат у dist/sw.js.
  *
- * - Сторінка: спершу мережа, щоб правила й ціни були свіжі. Немає мережі або вона
- *   довше 4 с — показуємо збережену копію, а свіжа тихо докачується в кеш.
+ * - Сторінки (головна й розділи): спершу мережа, щоб правила й ціни були свіжі. Немає мережі
+ *   або вона довше 4 с — показуємо збережену копію, а свіжа тихо докачується в кеш.
+ *   Кожна сторінка — під своєю адресою без ?q=/?hl= і #якоря; невідома офлайн — головна.
  * - _astro/*: файли з хешем у назві не змінюються — одразу з кешу.
  * - Решта своїх файлів (іконки, QR, маніфест): з кешу, з оновленням у фоні.
  * - Чужі домени (GoatCounter, API курсів) не чіпаємо.
@@ -13,8 +14,6 @@
 
 const CACHE = `vn-${VERSION}`;
 const SCOPE = self.registration.scope;
-// Гайд — одна сторінка: зберігаємо її під одним ключем, хоч би з яким ?q= чи #якорем відкрили
-const PAGE = SCOPE;
 const NETWORK_TIMEOUT_MS = 4000;
 // Сервер може відповідати з Vary: Origin, а шрифти й модулі браузер просить з Origin — для кешу це неважливо
 const MATCH = { ignoreVary: true };
@@ -57,10 +56,21 @@ self.addEventListener('fetch', (event) => {
   else event.respondWith(staleWhileRevalidate(request, event));
 });
 
+/** Ключ сторінки в кеші: /vn/vizy/?hl=віза#id і /vn/vizy → /vn/vizy/ */
+function pageKey(url) {
+  const key = new URL(url);
+  key.search = '';
+  key.hash = '';
+  if (!key.pathname.endsWith('/') && !key.pathname.split('/').pop().includes('.')) key.pathname += '/';
+  return key.href;
+}
+
 async function page(request, event) {
   const cache = await caches.open(CACHE);
+  const key = pageKey(request.url);
   const network = fetch(request).then((res) => {
-    if (res.ok) return cache.put(PAGE, res.clone()).then(() => res);
+    // Лише справжні сторінки: редирект (/vn/vizy → /vn/vizy/) чи 404 не кешуємо
+    if (res.ok && res.type === 'basic' && !res.redirected) return cache.put(key, res.clone()).then(() => res);
     return res;
   });
   event.waitUntil(network.catch(() => {}));
@@ -72,7 +82,7 @@ async function page(request, event) {
   } catch {
     // офлайн — нижче віддамо копію з кешу
   }
-  return (await cache.match(PAGE, MATCH)) ?? network;
+  return (await cache.match(key, MATCH)) ?? (await cache.match(SCOPE, MATCH)) ?? network;
 }
 
 async function cacheFirst(request) {

@@ -1,148 +1,137 @@
 import { ANSWER_FORMS, plural } from '../lib/plural';
+import { WORD, hits, normWithMap, queryStems, tokenize, wordMatches } from '../lib/search-text';
 
-/* ---------- Нормалізація та «стемінг» для української ---------- */
+/*
+ * Гайд — головна (/vn/) і сторінка на кожен розділ (/vn/vizy/ …).
+ * Пошук іде по всіх розділах одразу: індекс /vn/search.json качаємо, щойно читач узявся шукати,
+ * а результати показуємо списком замість вмісту сторінки. Клік по результату веде на сторінку
+ * розділу з ?hl=запит — там знайдені слова підсвічені у відповіді.
+ */
 
-const APOSTROPHES = /['’ʼ`‘]/g;
-
-/** Нижній регістр, без діакритики (phở → pho, й → и, ї → і), без апострофів, ґ → г */
-function norm(text: string): string {
-  return text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .replace(APOSTROPHES, '')
-    .replace(/ґ/g, 'г')
-    .replace(/đ/g, 'd');
-}
-
-/** Те саме, але з картою індексів назад в оригінальний рядок — для підсвітки */
-function normWithMap(text: string): { out: string; map: number[] } {
-  let out = '';
-  const map: number[] = [];
-  for (let i = 0; i < text.length; i++) {
-    for (const ch of norm(text[i])) {
-      out += ch;
-      map.push(i);
-    }
-  }
-  return { out, map };
-}
-
-const WORD = /[\p{L}\p{N}]+/gu;
-const tokenize = (text: string) => norm(text).match(WORD) ?? [];
-
-// Закінчення вже в нормалізованому вигляді (й → и, ї → і). Довші — першими.
-const ENDINGS = [
-  'ами', 'ями', 'ові', 'еві', 'ого', 'ому', 'ими', 'іми',
-  'еи', 'ои', 'ах', 'ях', 'ам', 'ям', 'ом', 'ем', 'ою', 'ею', 'ів', 'іх', 'ии', 'іи',
-  'а', 'я', 'у', 'ю', 'і', 'и', 'о', 'е', 'ь',
-];
-
-function stem(token: string): string {
-  if (token.length <= 3 || /\d/.test(token)) return token;
-  for (const ending of ENDINGS) {
-    if (token.endsWith(ending) && token.length - ending.length >= 3) {
-      return token.slice(0, -ending.length);
-    }
-  }
-  return token;
-}
-
-const STOP_WORDS = new Set([
-  'як', 'що', 'чи', 'в', 'у', 'на', 'і', 'и', 'та', 'до', 'з', 'із', 'зі', 'по', 'це', 'а',
-  'для', 'де', 'про', 'або', 'якии', 'яка', 'яке', 'які', 'мені', 'мене', 'є',
-]);
-
-// «Розмовна» транслітерація для запитів кирилицею про латинські назви: телеграм → telegr(am), граб → grab
-const LATIN: Record<string, string> = {
-  а: 'a', б: 'b', в: 'v', г: 'g', д: 'd', е: 'e', є: 'ye', ж: 'zh', з: 'z', и: 'i', і: 'i',
-  к: 'k', л: 'l', м: 'm', н: 'n', о: 'o', п: 'p', р: 'r', с: 's', т: 't', у: 'u', ф: 'f',
-  х: 'kh', ц: 'ts', ч: 'ch', ш: 'sh', щ: 'shch', ь: '', ю: 'yu', я: 'ya',
-};
-const toLatin = (s: string) => [...s].map((ch) => LATIN[ch] ?? ch).join('');
-
-/** Для кожного слова запиту — варіанти основи; слово знайдено, якщо збігся хоч один варіант */
-function queryStems(query: string): string[][] {
-  const tokens = tokenize(query);
-  const meaningful = tokens.filter((t) => !STOP_WORDS.has(t) && t.length > 1);
-  const stems = [...new Set((meaningful.length ? meaningful : tokens).map(stem))];
-  return stems.map((s) => {
-    const latin = toLatin(s);
-    return latin !== s && latin.length > 2 ? [s, latin] : [s];
-  });
-}
-
-/* ---------- Індекс з DOM ---------- */
-
-interface Item {
-  el: HTMLElement;
-  section: HTMLElement;
-  tokens: string[];
-}
+const BASE = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const chapterUrl = (id: string) => `${BASE}${id}/`;
 
 const toolbar = document.getElementById('toolbar') as HTMLElement;
 const input = document.getElementById('q') as HTMLInputElement;
 const form = document.getElementById('search-form') as HTMLFormElement;
 const clearBtn = document.getElementById('search-clear') as HTMLButtonElement;
 const status = document.getElementById('search-status') as HTMLElement;
+const results = document.getElementById('results') as HTMLElement;
 const empty = document.getElementById('empty') as HTMLElement;
 const main = document.getElementById('faq') as HTMLElement;
+const content = document.getElementById('page-content') as HTMLElement;
 const searchOpen = document.getElementById('search-open') as HTMLButtonElement;
 const toTop = document.getElementById('to-top') as HTMLButtonElement;
-const sections = [...document.querySelectorAll<HTMLElement>('section[data-cat]')];
 const chipsNav = document.querySelector<HTMLElement>('.chips');
+const articles = [...document.querySelectorAll<HTMLElement>('article[data-qa]')];
 
-let index: Item[] | undefined;
+/* ---------- Індекс: /vn/search.json ---------- */
 
-function buildIndex(): Item[] {
-  return [...document.querySelectorAll<HTMLElement>('article[data-qa]')].map((el) => {
-    const title = el.querySelector('.qa-q')?.textContent ?? '';
-    const body = el.querySelector('.prose')?.textContent ?? '';
-    return {
-      el,
-      section: el.closest<HTMLElement>('section[data-cat]')!,
-      tokens: [...new Set([...tokenize(title), ...tokenize(body)])],
-    };
-  });
+interface Chapter {
+  id: string;
+  /** Номер розділу, з 1 */
+  n: number;
+  t: string;
 }
 
-/**
- * Слово документа підходить під основу запиту, якщо починається з неї і не надто довше:
- * «віз» → «віза», «візу», «візовий», але не «візьміть».
- */
-const wordMatches = (word: string, s: string) =>
-  word.startsWith(s) && word.length - s.length <= Math.max(3, s.length + 1);
-const hits = (tokens: string[], s: string) => tokens.some((t) => wordMatches(t, s));
+interface Entry {
+  id: string;
+  /** id розділу */
+  c: string;
+  /** Номер питання в розділі, з 1 */
+  n: number;
+  t: string;
+  x: string;
+}
+
+interface Doc {
+  entry: Entry;
+  chapter: Chapter;
+  tokens: string[];
+  /** Нормалізований текст відповіді — рахуємо, коли вперше знадобиться уривок */
+  norm?: { out: string; map: number[] };
+}
+
+let index: Doc[] | undefined;
+let loading: Promise<Doc[]> | undefined;
+
+function loadIndex(): Promise<Doc[]> {
+  if (index) return Promise.resolve(index);
+  loading ??= fetch(`${BASE}search.json`)
+    .then((res) => {
+      if (!res.ok) throw new Error(`search.json: ${res.status}`);
+      return res.json() as Promise<{ chapters: Chapter[]; items: Entry[] }>;
+    })
+    .then(({ chapters, items }) => {
+      const byId = new Map(chapters.map((c) => [c.id, c]));
+      index = items.map((entry) => ({
+        entry,
+        chapter: byId.get(entry.c)!,
+        tokens: [...new Set([...tokenize(entry.t), ...tokenize(entry.x)])],
+      }));
+      return index;
+    })
+    .catch((error) => {
+      loading = undefined; // наступна спроба — знову з мережі
+      throw error;
+    });
+  return loading;
+}
+
+// Індекс невеликий, але качаємо його лише тоді, коли читач тягнеться до пошуку
+const preload = () => loadIndex().catch(() => {});
+input.addEventListener('focus', preload, { once: true });
+searchOpen.addEventListener('pointerdown', preload, { once: true });
 
 /* ---------- Пошук ---------- */
 
 let lastQuery = '';
+let run = 0;
 
-function search(rawQuery: string) {
+async function search(rawQuery: string) {
   const query = rawQuery.trim();
   if (query === lastQuery) return;
   lastQuery = query;
-  index ??= buildIndex();
+  const current = ++run;
 
   clearBtn.hidden = !rawQuery;
   document.body.classList.toggle('is-searching', Boolean(query));
 
   if (!query) {
-    for (const item of index) item.el.hidden = false;
-    for (const section of sections) section.hidden = false;
+    results.hidden = true;
+    results.replaceChildren();
     status.hidden = true;
     empty.hidden = true;
     updateNavCounts(null);
     highlight([], []);
     syncUrl('');
-    announce('', index.length);
+    announce('', 0);
     return;
   }
 
+  let docs: Doc[];
+  if (index) {
+    docs = index;
+  } else {
+    status.hidden = false;
+    status.textContent = 'Шукаю…';
+    try {
+      docs = await loadIndex();
+    } catch {
+      if (current !== run) return;
+      results.hidden = true;
+      empty.hidden = true;
+      status.textContent = 'Пошук не завантажився — перевірте інтернет і спробуйте ще раз.';
+      lastQuery = ''; // щоб той самий запит можна було повторити
+      return;
+    }
+    if (current !== run) return; // поки качали, читач уже змінив запит
+  }
+
   const stems = queryStems(query);
-  const scored = index.map((item) => ({
-    item,
-    matched: stems.filter((alts) => alts.some((s) => hits(item.tokens, s))).length,
+  const scored = docs.map((doc) => ({
+    doc,
+    matched: stems.filter((alts) => alts.some((s) => hits(doc.tokens, s))).length,
   }));
 
   // Спершу — всі слова запиту; якщо нічого, то найкращий частковий збіг
@@ -152,76 +141,151 @@ function search(rawQuery: string) {
     threshold = Math.max(...scored.map((r) => r.matched));
     partial = threshold > 0;
   }
-  const visible = scored.filter((r) => threshold > 0 && r.matched >= threshold).map((r) => r.item);
-  const visibleSet = new Set(visible);
+  const found = scored.filter((r) => threshold > 0 && r.matched >= threshold).map((r) => r.doc);
 
   const perSection = new Map<string, number>();
-  for (const item of index) {
-    const show = visibleSet.has(item);
-    item.el.hidden = !show;
-    if (show) {
-      const id = item.section.dataset.cat!;
-      perSection.set(id, (perSection.get(id) ?? 0) + 1);
-    }
-  }
-  for (const section of sections) section.hidden = !perSection.has(section.dataset.cat!);
+  for (const doc of found) perSection.set(doc.chapter.id, (perSection.get(doc.chapter.id) ?? 0) + 1);
   updateNavCounts(perSection);
 
-  const n = visible.length;
+  const flat = stems.flat();
+  renderResults(found, flat, query);
+
+  const n = found.length;
   status.hidden = n === 0;
   empty.hidden = n > 0;
   status.innerHTML = partial
     ? `Точних збігів немає — схожі: <strong>${plural(n, ANSWER_FORMS)}</strong>`
-    : `Знайдено <strong>${plural(n, ANSWER_FORMS)}</strong>`;
+    : `Знайдено <strong>${plural(n, ANSWER_FORMS)}</strong> у всіх розділах`;
 
-  highlight(visible, stems.flat());
+  highlight([...results.querySelectorAll('.result-q, .result-text')], flat);
   syncUrl(query);
   scrollToResults();
   announce(query, n);
 }
 
 /** Для аналітики (analytics.ts): що шукали і скільки знайшли */
-function announce(query: string, results: number) {
-  document.dispatchEvent(new CustomEvent('faq:search', { detail: { query, results } }));
+function announce(query: string, found: number) {
+  document.dispatchEvent(new CustomEvent('faq:search', { detail: { query, results: found } }));
 }
 
 function updateNavCounts(perSection: Map<string, number> | null) {
   for (const link of document.querySelectorAll<HTMLAnchorElement>('[data-nav]:not([data-nav-static])')) {
-    const id = link.dataset.nav!;
     const count = link.querySelector<HTMLElement>('.chip-count');
-    const n = perSection ? (perSection.get(id) ?? 0) : Number(count?.dataset.count);
-    if (count) count.textContent = String(n);
+    if (!count) continue;
+    const n = perSection ? (perSection.get(link.dataset.nav!) ?? 0) : Number(count.dataset.count);
+    count.textContent = String(n);
     const hide = perSection !== null && n === 0;
     (link.closest('li') ?? link).toggleAttribute('hidden', hide);
   }
 }
 
+/* ---------- Результати ---------- */
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+function renderResults(docs: Doc[], stems: string[], query: string) {
+  const fragment = document.createDocumentFragment();
+  let list: HTMLOListElement | undefined;
+  let chapterId: string | undefined;
+
+  for (const doc of docs) {
+    const { entry, chapter } = doc;
+    if (chapter.id !== chapterId) {
+      chapterId = chapter.id;
+      const group = el('section', 'results-group');
+      group.id = `r-${chapter.id}`;
+      const heading = el('h2', 'results-cat');
+      const link = el('a');
+      link.href = chapterUrl(chapter.id);
+      link.append(el('span', 'results-num', pad(chapter.n)), chapter.t);
+      heading.append(link);
+      list = el('ol', 'results-list');
+      group.append(heading, list);
+      fragment.append(group);
+    }
+
+    const link = el('a', 'result');
+    link.href = `${chapterUrl(chapter.id)}?hl=${encodeURIComponent(query)}#${entry.id}`;
+    link.dataset.result = entry.id;
+    link.dataset.title = entry.t;
+    const body = el('span', 'result-body');
+    body.append(el('span', 'result-q', entry.t), el('span', 'result-text', snippet(doc, stems)));
+    link.append(el('span', 'result-num', `${chapter.n}.${entry.n}`), body);
+    const item = el('li');
+    item.append(link);
+    list!.append(item);
+  }
+
+  results.replaceChildren(fragment);
+  results.hidden = docs.length === 0;
+}
+
+const SNIPPET_CHARS = 170;
+
+/** Уривок відповіді довкола першого знайденого слова */
+function snippet(doc: Doc, stems: string[]): string {
+  const text = doc.entry.x;
+  const { out, map } = (doc.norm ??= normWithMap(text));
+  let at = 0;
+  for (const m of out.matchAll(WORD)) {
+    if (stems.some((s) => wordMatches(m[0], s))) {
+      at = map[m.index];
+      break;
+    }
+  }
+  // Збіг близько до початку — показуємо з початку, інакше трохи контексту перед ним
+  let start = at < SNIPPET_CHARS * 0.6 ? 0 : at - 50;
+  if (start > 0) start = text.lastIndexOf(' ', start) + 1;
+  let end = Math.min(text.length, start + SNIPPET_CHARS);
+  if (end < text.length) {
+    const space = text.lastIndexOf(' ', end);
+    if (space > start + 40) end = space;
+  }
+  let part = text.slice(start, end).trim();
+  if (end < text.length) part = `${part.replace(/[\s.,;:!?…—–-]+$/, '')}…`;
+  return `${start > 0 ? '…' : ''}${part}`;
+}
+
 /* ---------- Підсвітка (CSS Custom Highlight API) ---------- */
 
-function highlight(items: Item[], stems: string[]) {
+function highlight(roots: Element[], stems: string[]) {
   if (!('highlights' in CSS)) return;
   if (!stems.length) {
     CSS.highlights.delete('search');
     return;
   }
   const ranges: Range[] = [];
-  for (const { el } of items) {
-    for (const root of el.querySelectorAll('.qa-q, .prose')) {
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        const text = node.nodeValue ?? '';
-        const { out, map } = normWithMap(text);
-        for (const m of out.matchAll(WORD)) {
-          if (!stems.some((s) => wordMatches(m[0], s))) continue;
-          const range = new Range();
-          range.setStart(node, map[m.index]);
-          range.setEnd(node, map[m.index + m[0].length - 1] + 1);
-          ranges.push(range);
-        }
+  for (const root of roots) {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.nodeValue ?? '';
+      const { out, map } = normWithMap(text);
+      for (const m of out.matchAll(WORD)) {
+        if (!stems.some((s) => wordMatches(m[0], s))) continue;
+        const range = new Range();
+        range.setStart(node, map[m.index]);
+        range.setEnd(node, map[m.index + m[0].length - 1] + 1);
+        ranges.push(range);
       }
     }
   }
   CSS.highlights.set('search', new Highlight(...ranges));
+}
+
+/** Підсвічує запит у відповіді, куди перейшли з пошуку (або на всій сторінці розділу) */
+function highlightAnswer(query: string, target: Element | null) {
+  const scope = target?.matches('[data-qa]') ? [target] : articles;
+  highlight(
+    scope.flatMap((a) => [...a.querySelectorAll('.qa-q, .prose')]),
+    queryStems(query).flat(),
+  );
 }
 
 /* ---------- URL, прокрутка ---------- */
@@ -291,6 +355,35 @@ empty.addEventListener('click', (e) => {
   search(input.value);
 });
 
+const plainClick = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+
+// Під час пошуку чипи й ліва колонка ведуть до групи результатів цього розділу, а не на його сторінку
+document.addEventListener('click', (e) => {
+  if (!document.body.classList.contains('is-searching') || !plainClick(e)) return;
+  const link = (e.target as HTMLElement).closest<HTMLElement>('[data-nav]:not([data-nav-static])');
+  const group = link && document.getElementById(`r-${link.dataset.nav}`);
+  if (!group) return;
+  e.preventDefault();
+  group.scrollIntoView({ block: 'start', behavior: 'instant' });
+});
+
+// Результат на цій самій сторінці — не перезавантажуємо її, а виходимо з пошуку й гортаємо до відповіді
+results.addEventListener('click', (e) => {
+  const link = (e.target as HTMLElement).closest<HTMLAnchorElement>('a.result');
+  if (!link || !plainClick(e)) return;
+  const url = new URL(link.href);
+  if (url.pathname !== location.pathname) return;
+  const target = document.getElementById(link.dataset.result!);
+  if (!target) return;
+  e.preventDefault();
+  const query = lastQuery;
+  input.value = '';
+  search('');
+  history.pushState(null, '', `${url.pathname}${url.hash}`);
+  highlightAnswer(query, target);
+  target.scrollIntoView({ block: 'start', behavior: 'instant' });
+});
+
 /* ---------- Якорі: перехід до питання з #hash ---------- */
 
 /** initial — відкрили сторінку за посиланням: стрибаємо одразу, без анімації через усю сторінку */
@@ -299,8 +392,8 @@ function openFromHash(initial = false) {
   if (!id) return;
   const target = document.getElementById(id);
   if (!target?.matches('[data-qa], section[data-cat], section.author')) return;
-  // Питання сховане пошуком — скидаємо пошук, щоб воно зʼявилося
-  if (target.hidden || target.closest('[hidden]')) {
+  // Сторінку зараз закривають результати пошуку — виходимо з пошуку, щоб ціль зʼявилася
+  if (document.body.classList.contains('is-searching') && content.contains(target)) {
     input.value = '';
     search('');
     requestAnimationFrame(() => target.scrollIntoView({ block: 'start', behavior: 'instant' }));
@@ -402,26 +495,13 @@ input.addEventListener('blur', () => {
   if (!input.value) setSearchOpen(false);
 });
 
-let activeId: string | undefined;
-function setActive(id: string | undefined) {
-  if (id === activeId) return;
-  activeId = id;
-  for (const link of document.querySelectorAll<HTMLElement>('[data-nav]')) {
-    if (link.dataset.nav === id) link.setAttribute('aria-current', 'true');
-    else link.removeAttribute('aria-current');
-  }
-  for (const li of document.querySelectorAll<HTMLElement>('.sidenav [data-side]')) {
-    li.classList.toggle('is-open', li.dataset.side === id);
-  }
-  const chip = id ? chipsNav?.querySelector<HTMLElement>(`[data-nav="${CSS.escape(id)}"]`) : null;
-  if (chip && chipsNav) {
-    chipsNav.scrollTo({
-      left: chip.offsetLeft - (chipsNav.clientWidth - chip.offsetWidth) / 2,
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
-    });
-  }
+// Поточний розділ — у видимій частині рядка чипів (телефон)
+const currentChip = chipsNav?.querySelector<HTMLElement>('[aria-current="page"]');
+if (chipsNav && currentChip) {
+  chipsNav.scrollLeft = currentChip.offsetLeft - (chipsNav.clientWidth - currentChip.offsetWidth) / 2;
 }
 
+// Питання, яке зараз читають, — для підсвітки в лівій колонці на десктопі
 let activeQuestion: string | undefined;
 function setActiveQuestion(id: string | undefined) {
   if (id === activeQuestion) return;
@@ -432,47 +512,21 @@ function setActiveQuestion(id: string | undefined) {
   }
 }
 
-// Для scrollspy: розділи + «Про автора» в кінці
-const spyTargets = [...sections, ...document.querySelectorAll<HTMLElement>('section.author')];
-const spyId = (el: HTMLElement) => el.dataset.cat ?? el.id;
-
 let ticking = false;
 function onScroll() {
   if (ticking) return;
   ticking = true;
   requestAnimationFrame(() => {
     ticking = false;
-    const line = toolbar.offsetHeight + 24;
-    let current: string | undefined;
-    for (const section of spyTargets) {
-      if (section.hidden) continue;
-      if (section.getBoundingClientRect().top <= line) current = spyId(section);
-      else break;
-    }
-    // Останній блок («Про автора») короткий і до верху не докручується —
-    // вважаємо його поточним, коли він піднявся до середини екрана або ми внизу сторінки
-    const last = spyTargets.filter((s) => !s.hidden).at(-1);
-    if (
-      last &&
-      (last.getBoundingClientRect().top <= innerHeight * 0.5 ||
-        innerHeight + scrollY >= document.documentElement.scrollHeight - 4)
-    ) {
-      current = spyId(last);
-    }
-    setActive(current);
-
-    // Питання, яке зараз читають, — для підсвітки в лівій колонці на десктопі
-    let question: string | undefined;
-    const section = current ? document.getElementById(current) : null;
-    if (section) {
-      for (const qa of section.querySelectorAll<HTMLElement>('article[data-qa]')) {
-        if (qa.hidden) continue;
-        if (qa.getBoundingClientRect().top <= line + 40) question = qa.id;
+    if (articles.length && !document.body.classList.contains('is-searching')) {
+      const line = toolbar.offsetHeight + 64;
+      let question: string | undefined;
+      for (const qa of articles) {
+        if (qa.getBoundingClientRect().top <= line) question = qa.id;
         else break;
       }
+      setActiveQuestion(question);
     }
-    setActiveQuestion(question);
-
     toTop.hidden = scrollY < innerHeight * 1.5;
   });
 }
@@ -482,11 +536,21 @@ toTop.addEventListener('click', () => scrollTo({ top: 0 }));
 
 /* ---------- Старт ---------- */
 
-const initialQuery = new URL(location.href).searchParams.get('q');
+const startUrl = new URL(location.href);
+const initialQuery = startUrl.searchParams.get('q');
+const highlightQuery = startUrl.searchParams.get('hl');
+
 if (initialQuery) {
   input.value = initialQuery;
   search(initialQuery);
 } else {
+  if (highlightQuery) {
+    // Прийшли з пошуку: підсвічуємо запит у відповіді, а з адреси ?hl= прибираємо — щоб нею можна було ділитися
+    const id = decodeURIComponent(location.hash.slice(1));
+    highlightAnswer(highlightQuery, id ? document.getElementById(id) : null);
+    startUrl.searchParams.delete('hl');
+    history.replaceState(null, '', startUrl);
+  }
   openFromHash(true);
 }
 onScroll();

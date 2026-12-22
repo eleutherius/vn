@@ -1,0 +1,55 @@
+---
+/** Сторінка розділу: /vn/vizy/, /vn/hroshi/ … — одна на кожен файл у src/content/faq */
+import type { GetStaticPaths } from 'astro';
+import FaqSection from '../components/FaqSection.astro';
+import Hero from '../components/Hero.astro';
+import Base from '../layouts/Base.astro';
+import { getFaq } from '../lib/faq';
+import { BASE, anchorHref, ownerMap } from '../lib/links';
+import { ANSWER_FORMS, plural } from '../lib/plural';
+import { site } from '../site.config';
+
+export const getStaticPaths = (async () => {
+  const categories = await getFaq();
+  return categories.map((category) => ({ params: { chapter: category.id } }));
+}) satisfies GetStaticPaths;
+
+const { chapter } = Astro.params;
+const categories = await getFaq();
+const index = categories.findIndex((c) => c.id === chapter);
+const category = categories[index];
+const next = categories[index + 1];
+const owner = ownerMap(categories);
+const total = categories.reduce((sum, c) => sum + c.questions.length, 0);
+
+const count = category.questions.length;
+const title = `${category.title} — ${site.title}`;
+const summary = category.description?.replace(/[.\s]+$/, '');
+const description = summary
+  ? `${summary}. ${plural(count, ANSWER_FORMS)} українською для мандрівників до Вʼєтнаму.`
+  : `${category.title}: ${plural(count, ANSWER_FORMS)} українською для мандрівників до Вʼєтнаму.`;
+const promoId = site.promo?.moreHref.replace(/^#/, '');
+const promoHref = promoId ? anchorHref(promoId, owner, category.id) : undefined;
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  name: category.title,
+  inLanguage: 'uk',
+  isPartOf: { '@type': 'WebSite', name: site.title, url: new URL(BASE, Astro.site).href },
+  mainEntity: category.questions.map((q) => ({
+    '@type': 'Question',
+    name: q.title,
+    acceptedAnswer: { '@type': 'Answer', text: q.text },
+  })),
+};
+---
+
+<Base title={title} description={description} path={`${category.id}/`} current={category.id} jsonLd={jsonLd}>
+  <Hero slot="hero" compact promoHref={promoHref} total={total} sections={categories.length} />
+  <FaqSection
+    category={category}
+    number={index + 1}
+    next={next && { id: next.id, title: next.title, number: index + 2 }}
+  />
+</Base>

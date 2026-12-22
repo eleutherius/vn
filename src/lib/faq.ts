@@ -1,5 +1,6 @@
 import { getCollection } from 'astro:content';
 import { Marked } from 'marked';
+import { linkAnchors, ownerMap } from './links';
 import { slugify } from './slug';
 
 export interface FaqQuestion {
@@ -55,8 +56,12 @@ function renderInline(md: string): string {
   return marked.parseInline(md, { async: false }) as string;
 }
 
+// Рядкові теги прибираємо без пробілу («<a>Saily</a>:» → «Saily:»), решту — замінюємо пробілом
+const INLINE_TAG = /<\/?(?:a|abbr|b|code|em|i|kbd|mark|small|span|strong|sub|sup|u)\b[^>]*>/gi;
+
 export function htmlToText(html: string): string {
   return html
+    .replace(INLINE_TAG, '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
@@ -125,7 +130,18 @@ function prettifyFileName(id: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-export async function getFaq(): Promise<FaqCategory[]> {
+let cached: Promise<FaqCategory[]> | undefined;
+
+/**
+ * Усі розділи з питаннями. Під час білду читаємо markdown один раз на всі сторінки;
+ * у pnpm dev — щоразу заново, щоб правки в тексті було видно одразу.
+ */
+export function getFaq(): Promise<FaqCategory[]> {
+  if (!import.meta.env.PROD) return loadFaq();
+  return (cached ??= loadFaq());
+}
+
+async function loadFaq(): Promise<FaqCategory[]> {
   const entries = await getCollection('faq', ({ data }) => !data.draft);
   const usedIds = new Set<string>();
   const uniqueId = (base: string) => {
@@ -143,7 +159,7 @@ export async function getFaq(): Promise<FaqCategory[]> {
       fileName(a).localeCompare(fileName(b), 'uk', { numeric: true }),
   );
 
-  return sorted.map((entry, index) => {
+  const categories: FaqCategory[] = sorted.map((entry, index) => {
     const { h1, intro, questions } = splitMarkdown(entry.body ?? '');
     const id = uniqueId(entry.data.slug ?? slugify(fileName(entry).replace(/\.md$/, '').replace(/^\d+[-_]/, '')));
 
@@ -169,4 +185,12 @@ export async function getFaq(): Promise<FaqCategory[]> {
       }),
     };
   });
+
+  // Якорі на питання з інших розділів ведуть на їхні сторінки
+  const owner = ownerMap(categories);
+  for (const c of categories) {
+    if (c.introHtml) c.introHtml = linkAnchors(c.introHtml, owner, c.id);
+    for (const q of c.questions) q.html = linkAnchors(q.html, owner, c.id);
+  }
+  return categories;
 }
