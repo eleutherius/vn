@@ -119,6 +119,11 @@ src/scripts/pwa.ts        реєстрація service worker і картка в
 src/styles/global.css     дизайн-токени, світла/темна тема
 ```
 
+## Пошук Google
+
+- Власник ресурсу `https://eleutherius.github.io/vn/` у Google Search Console підтверджений мета-тегом `google-site-verification` у [`src/pages/index.astro`](src/pages/index.astro) — не видаляйте його.
+- Карту сайту генерує `@astrojs/sitemap`: https://eleutherius.github.io/vn/sitemap-index.xml — її надіслано в Search Console.
+
 ## Деплой
 
 Кожен пуш у `main` запускає [GitHub Actions](.github/workflows/deploy.yml): `pnpm install` → `pnpm check` → `pnpm build`, після чого `dist/` публікується на GitHub Pages. Запустити деплой вручну можна з вкладки Actions (`workflow_dispatch`).
