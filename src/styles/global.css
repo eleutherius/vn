@@ -1094,6 +1094,89 @@ body.is-searching .page-content {
   border-bottom: 0;
 }
 
+/* Топ-20 страв: картки з картинкою, назвою з вивіски і як читати */
+.prose .dish-group {
+  margin-top: 1.6em;
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.prose .dishes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 20px 14px;
+  margin-top: 10px;
+  padding: 0;
+  list-style: none;
+}
+.prose .dishes li + li {
+  margin-top: 0;
+}
+.dish {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  scroll-margin-top: calc(var(--toolbar-h) + 12px);
+}
+.prose .dish-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.prose .dish-img--empty {
+  display: grid;
+  place-items: center;
+  color: var(--ink-3);
+}
+.dish-body {
+  display: grid;
+  gap: 2px;
+}
+.dish-name {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+.dish-read {
+  color: var(--red);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.dish-desc {
+  margin-top: 4px;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.dish-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.dish-tags span {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.prose .dishes-note {
+  margin-top: 1.4em;
+  color: var(--ink-3);
+  font-size: 0.8125rem;
+}
+
 /* Цитати й callout'и: тонований блок без бічної смуги */
 .prose blockquote {
   padding: 12px 14px 13px;
