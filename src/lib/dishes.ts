@@ -1,32 +1,10 @@
-/**
- * Топ-20 страв: картки, які стають на місце маркера <!-- dishes --> у відповіді.
- * Текст — тут, картинки — у src/assets/dishes/<id>.(png|jpg|webp). Нема картинки — картка з заглушкою.
- * Під час білду картинки стискаються у WebP 480 px (метадані, зокрема GPS, при цьому зникають).
- */
-import { getImage } from 'astro:assets';
-import type { ImageMetadata } from 'astro';
+/** Топ-20 страв (маркер <!-- dishes -->, картинки — src/assets/dishes/<id>.webp). Як рендериться — див. cards.ts */
+import type { CardGroup } from './cards';
 
-interface Dish {
-  /** Він же назва файлу картинки */
-  id: string;
-  /** Як на вивісці, з діакритикою */
-  name: string;
-  /** Як читати */
-  read: string;
-  desc: string;
-  /** Регіон і коли їдять */
-  tags: string[];
-}
-
-interface DishGroup {
-  title: string;
-  dishes: Dish[];
-}
-
-export const DISH_GROUPS: DishGroup[] = [
+export const DISH_GROUPS: CardGroup[] = [
   {
     title: 'Супи з локшиною',
-    dishes: [
+    cards: [
       {
         id: 'pho',
         name: 'Phở',
@@ -73,7 +51,7 @@ export const DISH_GROUPS: DishGroup[] = [
   },
   {
     title: 'Локшина без бульйону',
-    dishes: [
+    cards: [
       {
         id: 'bun-cha',
         name: 'Bún chả',
@@ -99,7 +77,7 @@ export const DISH_GROUPS: DishGroup[] = [
   },
   {
     title: 'Рис',
-    dishes: [
+    cards: [
       {
         id: 'com-tam',
         name: 'Cơm tấm',
@@ -125,7 +103,7 @@ export const DISH_GROUPS: DishGroup[] = [
   },
   {
     title: 'Bánh — з тіста',
-    dishes: [
+    cards: [
       {
         id: 'banh-mi',
         name: 'Bánh mì',
@@ -151,7 +129,7 @@ export const DISH_GROUPS: DishGroup[] = [
   },
   {
     title: 'Закуски',
-    dishes: [
+    cards: [
       {
         id: 'goi-cuon',
         name: 'Gỏi cuốn',
@@ -177,7 +155,7 @@ export const DISH_GROUPS: DishGroup[] = [
   },
   {
     title: 'На компанію і солодке',
-    dishes: [
+    cards: [
       {
         id: 'lau',
         name: 'Lẩu',
@@ -195,69 +173,3 @@ export const DISH_GROUPS: DishGroup[] = [
     ],
   },
 ];
-
-export interface DishImage {
-  src: string;
-  width: number;
-  height: number;
-}
-
-/** id страви → стиснена картинка */
-export type DishImages = Record<string, DishImage>;
-
-const files = import.meta.glob<{ default: ImageMetadata }>('../assets/dishes/*.{png,jpg,jpeg,webp}', { eager: true });
-
-/** Стискає картинки з src/assets/dishes для карток (викликається під час білду) */
-export async function loadDishImages(): Promise<DishImages> {
-  const images: DishImages = {};
-  for (const [path, mod] of Object.entries(files)) {
-    const id = path.split('/').pop()!.replace(/\.\w+$/, '');
-    const image = await getImage({ src: mod.default, width: 480, format: 'webp', quality: 72 });
-    images[id] = {
-      src: image.src,
-      width: Number(image.attributes.width),
-      height: Number(image.attributes.height),
-    };
-  }
-  return images;
-}
-
-const MARKER = /<!--\s*dishes\s*-->/g;
-
-const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-
-const PLACEHOLDER =
-  '<svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden="true"><path d="M6 19h28a14 14 0 01-28 0z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 13c0-2 2-2 2-4M20 13c0-2 2-2 2-4M26 13c0-2 2-2 2-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-
-function dishCard(dish: Dish, image?: DishImage): string {
-  const picture = image
-    ? `<img class="dish-img" src="${image.src}" width="${image.width}" height="${image.height}" alt="${escape(`${dish.name} — ${dish.desc}`)}" loading="lazy" decoding="async" />`
-    : `<span class="dish-img dish-img--empty">${PLACEHOLDER}</span>`;
-  const tags = dish.tags.map((t) => `<span>${escape(t)}</span>`).join('');
-  return `<li class="dish" id="dish-${dish.id}">
-${picture}
-<span class="dish-body">
-<span class="dish-name" lang="vi">${escape(dish.name)}</span>
-<span class="dish-read">${escape(dish.read)}</span>
-<span class="dish-desc">${escape(dish.desc)}</span>
-<span class="dish-tags">${tags}</span>
-</span>
-</li>`;
-}
-
-export function dishesBlock(images: DishImages = {}): string {
-  const groups = DISH_GROUPS.map(
-    (g) => `<h3 class="dish-group">${escape(g.title)}</h3>
-<ul class="dishes" role="list">
-${g.dishes.map((d) => dishCard(d, images[d.id])).join('\n')}
-</ul>`,
-  ).join('\n');
-  const note = Object.keys(images).length
-    ? '\n<p class="dishes-note">Ілюстрації згенеровано ШІ: у кафе страва може виглядати трохи інакше.</p>'
-    : '';
-  return `${groups}${note}`;
-}
-
-export function withDishes(html: string, images?: DishImages): string {
-  return html.replace(MARKER, () => dishesBlock(images));
-}

@@ -1,7 +1,7 @@
 ---
 /** Розділ на власній сторінці: заголовок (h1), зміст, питання (h2) з відповідями, перехід до наступного */
 import { renderAnswer } from '../lib/answer';
-import { loadDishImages } from '../lib/dishes';
+import { hasCards, loadCardImages } from '../lib/cards';
 import type { FaqCategory } from '../lib/faq';
 import { BASE, chapterUrl } from '../lib/links';
 import { QUESTION_FORMS, formatDate, plural } from '../lib/plural';
@@ -19,8 +19,8 @@ interface Props {
 const { category, number, next } = Astro.props;
 const num = String(number).padStart(2, '0');
 const rates = await getRates();
-// Картинки страв стискаємо лише для сторінки, де є картки <!-- dishes -->
-const dishImages = category.questions.some((q) => /<!--\s*dishes\s*-->/.test(q.html)) ? await loadDishImages() : undefined;
+// Картинки для карток (страви, кава) стискаємо лише для сторінки, де вони є
+const cardImages = category.questions.some((q) => hasCards(q.html)) ? await loadCardImages() : undefined;
 const editUrl =
   site.repoUrl && category.filePath
     ? `${site.repoUrl}/edit/${site.repoBranch}/${category.filePath}`
@@ -88,7 +88,7 @@ const editUrl =
             </button>
           </div>
           <h2 class="qa-q" id={`${q.id}-h`} set:html={q.titleHtml} />
-          <div class="prose" set:html={renderAnswer(q.html, rates, dishImages)} />
+          <div class="prose" set:html={renderAnswer(q.html, rates, cardImages)} />
         </article>
       ))
     }
