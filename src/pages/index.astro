@@ -42,7 +42,7 @@ const anchors = Object.fromEntries(categories.map((c) => [c.id, c.questions.map(
 const redirect = `(function(){try{var id=decodeURIComponent(location.hash.slice(1));if(!id)return;var m=${JSON.stringify(anchors)};for(var c in m){if(c===id||(' '+m[c]+' ').indexOf(' '+id+' ')>=0){location.replace(${JSON.stringify(BASE)}+c+'/'+location.search+(c===id?'':'#'+encodeURIComponent(id)));return}}}catch(e){}})();`;
 ---
 
-<Base title={site.title} description={site.description} path="" jsonLd={jsonLd} skipLabel="До розділів">
+<Base title={site.seoTitle} description={site.description} path="" jsonLd={jsonLd} skipLabel="До розділів">
   <script slot="head-first" is:inline set:html={redirect} />
   <Hero slot="hero" promoHref={promoHref} total={total} sections={categories.length} lastUpdated={lastUpdated} />
 

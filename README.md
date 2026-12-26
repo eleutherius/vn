@@ -138,6 +138,7 @@ src/styles/global.css     дизайн-токени, світла/темна т�
 
 - Власник ресурсу `https://eleutherius.github.io/vn/` у Google Search Console підтверджений мета-тегом `google-site-verification` на головній (у [`src/layouts/Base.astro`](src/layouts/Base.astro)) — не видаляйте його.
 - У кожної сторінки свій `<title>`, опис і `canonical`; сторінки розділів мають JSON-LD FAQPage зі своїми питаннями.
+- `<title>` і опис для Google задаються окремо від видимої назви: `seoTitle` і `seoDescription` у frontmatter розділу (під те, що люди шукають: «віза у Вʼєтнам для українців»), для головної — `seoTitle` у [`src/site.config.ts`](src/site.config.ts). `{year}` у `seoTitle` замінюється роком з `updated`, тож рік оновлюється разом із розділом.
 - Карту сайту генерує `@astrojs/sitemap`: https://eleutherius.github.io/vn/sitemap-index.xml — її надіслано в Search Console. У ній головна й усі сторінки розділів.
 
 ## Деплой

@@ -23,11 +23,16 @@ const owner = ownerMap(categories);
 const total = categories.reduce((sum, c) => sum + c.questions.length, 0);
 
 const count = category.questions.length;
-const title = `${category.title} — ${site.title}`;
+// Для Google — seoTitle/seoDescription з frontmatter (під те, що люди шукають), інакше збираємо з назви розділу.
+// {year} — рік останнього оновлення розділу, щоб «2026» у заголовку не брехав, коли текст застаріє.
+const year = String((category.updated ?? new Date()).getFullYear());
+const title = category.seoTitle?.replaceAll('{year}', year) ?? `${category.title} — ${site.title}`;
 const summary = category.description?.replace(/[.\s]+$/, '');
-const description = summary
-  ? `${summary}. ${plural(count, ANSWER_FORMS)} українською для мандрівників до Вʼєтнаму.`
-  : `${category.title}: ${plural(count, ANSWER_FORMS)} українською для мандрівників до Вʼєтнаму.`;
+const description =
+  category.seoDescription?.replaceAll('{year}', year) ??
+  (summary
+    ? `${summary}. ${plural(count, ANSWER_FORMS)} українською для мандрівників до Вʼєтнаму.`
+    : `${category.title}: ${plural(count, ANSWER_FORMS)} українською для мандрівників до Вʼєтнаму.`);
 const promoId = site.promo?.moreHref.replace(/^#/, '');
 const promoHref = promoId ? anchorHref(promoId, owner, category.id) : undefined;
 

@@ -17,6 +17,8 @@ export interface FaqCategory {
   id: string;
   title: string;
   description?: string;
+  seoTitle?: string;
+  seoDescription?: string;
   icon: string;
   order: number;
   updated?: Date;
@@ -167,6 +169,8 @@ async function loadFaq(): Promise<FaqCategory[]> {
       id,
       title: entry.data.title ?? h1 ?? prettifyFileName(fileName(entry).replace(/\.md$/, '')),
       description: entry.data.description,
+      seoTitle: entry.data.seoTitle,
+      seoDescription: entry.data.seoDescription,
       icon: entry.data.icon ?? '📌',
       order: entry.data.order ?? index,
       updated: entry.data.updated,

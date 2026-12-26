@@ -9,6 +9,10 @@ const faq = defineCollection({
   schema: z.object({
     title: z.string().optional(),
     description: z.string().optional(),
+    /** <title> сторінки розділу для Google; {year} — рік з updated */
+    seoTitle: z.string().optional(),
+    /** <meta name="description"> сторінки розділу для Google */
+    seoDescription: z.string().optional(),
     icon: z.string().optional(),
     order: z.number().optional(),
     slug: z.string().optional(),
